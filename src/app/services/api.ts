@@ -332,9 +332,13 @@ export const getAllVentas = async (startDate?: string, endDate?: string): Promis
   }
 };
 
-export const getTransaccionesVendedor = async (vendedorId: string) => {
+export const getTransaccionesVendedor = async (
+  vendedorId: string,
+  options?: { limit?: number | 'all' }
+) => {
   try {
-    const response = await api.get(`/transacciones?vendedorId=${vendedorId}`);
+    const limitQuery = options?.limit !== undefined ? `&limit=${options.limit}` : '';
+    const response = await api.get(`/transacciones?vendedorId=${vendedorId}${limitQuery}`);
     return response.data;
   } catch (error) {
     console.error('Error al obtener transacciones del vendedor:', error);

@@ -55,6 +55,7 @@ interface VendorDialogProps {
     newQuantity: number,
     parametros?: Parametro[]
   ) => Promise<void>;
+  onLoadAllTransacciones?: () => Promise<void>;
 }
 
 interface ComparativeData {
@@ -121,7 +122,8 @@ export default function VendorDialog({
   onProductTransfer,
   onDeleteVendorData,
   onDeleteVendor,
-  onUpdateProductQuantity
+  onUpdateProductQuantity,
+  onLoadAllTransacciones
 }: VendorDialogProps) {
   const [mode, setMode] = useState<'view' | 'edit' | 'productos' | 'ventas' | 'transacciones' | 'inconsistencias'>('view')
   const [editedVendor, setEditedVendor] = useState(vendor)
@@ -131,6 +133,8 @@ export default function VendorDialog({
   const [productToReduce, setProductToReduce] = useState<Producto | null>(null)
   const [quantityToReduce, setQuantityToReduce] = useState(0)
   const [isLoading, setIsLoading] = useState(false)
+  const [isLoadingAllTransacciones, setIsLoadingAllTransacciones] = useState(false)
+  const [allTransaccionesLoaded, setAllTransaccionesLoaded] = useState(false)
   const [ventasSemanalesState, setVentasSemanales] = useState<VentaSemana[]>([])
   const [sortBy, setSortBy] = useState<'nombre' | 'cantidad'>('nombre')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc')
@@ -164,6 +168,10 @@ export default function VendorDialog({
   const [showSalaryDialog, setShowSalaryDialog] = useState(false);
   const [salaryPercentage, setSalaryPercentage] = useState<number>(0);
   const [salaryType, setSalaryType] = useState<'porcentaje' | 'fijo_mensual'>('porcentaje');
+
+  useEffect(() => {
+    setAllTransaccionesLoaded(false);
+  }, [vendor.id]);
 
 
 
@@ -1798,7 +1806,50 @@ export default function VendorDialog({
           ) : mode === 'transacciones' ? (
             <div className="max-h-[600px] overflow-y-auto">
               <div>
-                <h2 className="text-lg font-bold mb-4">Transacciones</h2>
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+                  <h2 className="text-lg font-bold">Transacciones</h2>
+                  {onLoadAllTransacciones && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={async () => {
+                        if (isLoadingAllTransacciones || allTransaccionesLoaded) return;
+                        setIsLoadingAllTransacciones(true);
+                        try {
+                          await onLoadAllTransacciones();
+                          setAllTransaccionesLoaded(true);
+                          toast({
+                            title: "Transacciones cargadas",
+                            description: "Se cargaron todas las transacciones desde la base de datos.",
+                          });
+                        } catch (error) {
+                          console.error('Error al cargar todas las transacciones:', error);
+                          toast({
+                            title: "Error",
+                            description: "No se pudieron cargar todas las transacciones",
+                            variant: "destructive",
+                          });
+                        } finally {
+                          setIsLoadingAllTransacciones(false);
+                        }
+                      }}
+                      disabled={isLoadingAllTransacciones || allTransaccionesLoaded}
+                      className="w-full sm:w-auto shrink-0"
+                    >
+                      {isLoadingAllTransacciones ? (
+                        <>
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                          Cargando...
+                        </>
+                      ) : allTransaccionesLoaded ? (
+                        'Todas cargadas'
+                      ) : (
+                        'Cargar todas'
+                      )}
+                    </Button>
+                  )}
+                </div>
                 <div className="relative mb-4">
                   <Search className="absolute left-2 top-1/2 transform -translate-y-1/2 text-gray-400" />
                   <Input

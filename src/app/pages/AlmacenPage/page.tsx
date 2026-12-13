@@ -1458,6 +1458,12 @@ export default function AlmacenPage() {
     }
   };
 
+  const handleLoadAllTransacciones = async () => {
+    if (!vendedorSeleccionado) return;
+    const allTrans = await getTransaccionesVendedor(vendedorSeleccionado.id, { limit: 'all' });
+    setTransacciones(allTrans);
+  };
+
 
   useEffect(() => {
     const verificarNombre = async () => {
@@ -3725,6 +3731,7 @@ export default function AlmacenPage() {
             ventasSemanales={ventasSemanales}
             ventasDiarias={ventasDiarias}
             transacciones={transacciones}
+            onLoadAllTransacciones={handleLoadAllTransacciones}
             onProductReduce={handleReduceVendorProduct}
             onDeleteSale={deleteSale}
             onProductMerma={handleProductMerma}

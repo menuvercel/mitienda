@@ -160,7 +160,8 @@ export async function GET(request: NextRequest) {
   const vendedorId = searchParams.get('vendedorId');
   const productoId = searchParams.get('productoId');
   const limitParam = searchParams.get('limit');
-  const limit = Math.min(Math.max(parseInt(limitParam || '100', 10) || 100, 1), 500);
+  const loadAll = limitParam === 'all';
+  const limit = loadAll ? null : Math.min(Math.max(parseInt(limitParam || '100', 10) || 100, 1), 500);
 
   try {
     let whereClause = '';
@@ -178,8 +179,11 @@ export async function GET(request: NextRequest) {
       whereClause = `WHERE t.hacia = $${params.length} OR t.desde = $${params.length}`;
     }
 
-    params.push(limit);
-    const limitClause = `LIMIT $${params.length}`;
+    let limitClause = '';
+    if (limit !== null) {
+      params.push(limit);
+      limitClause = `LIMIT $${params.length}`;
+    }
 
     // Consulta única con subconsulta json_agg para evitar N+1 queries sobre transaccion_parametros
     const sql = `
