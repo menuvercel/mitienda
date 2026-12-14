@@ -106,7 +106,7 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
 
             // 2. Obtener los parámetros antiguos del producto principal para mapeo
             const parametrosAntiguosResult = await query(
-                'SELECT nombre FROM producto_parametros WHERE producto_id = $1',
+                'SELECT nombre FROM producto_parametros WHERE producto_id = $1 ORDER BY id ASC',
                 [id]
             );
 
@@ -115,15 +115,34 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
                 nombre: row.nombre as string
             }));
 
-            // Crear un mapa para relacionar índices de parámetros antiguos con nuevos
+            // Mapear únicamente parámetros que realmente cambiaron de nombre (evita cruces si solo cambia el orden)
+            const nombresNuevosSet = new Set(parametros.map(p => p.nombre));
+            const nombresAntiguosSet = new Set(parametrosAntiguos.map(p => p.nombre));
+            const antiguosSinCoincidencia = parametrosAntiguos.filter(p => !nombresNuevosSet.has(p.nombre));
+            const nuevosSinCoincidencia = parametros.filter(p => !nombresAntiguosSet.has(p.nombre));
+
             const mapeoParametros: Record<string, string> = {};
-            if (parametrosAntiguos.length > 0 && parametros.length > 0) {
-                // Mapear por posición si tienen la misma longitud
-                if (parametrosAntiguos.length === parametros.length) {
-                    for (let i = 0; i < parametrosAntiguos.length; i++) {
-                        mapeoParametros[parametrosAntiguos[i].nombre] = parametros[i].nombre;
-                    }
+            if (antiguosSinCoincidencia.length > 0 && antiguosSinCoincidencia.length === nuevosSinCoincidencia.length) {
+                for (let i = 0; i < antiguosSinCoincidencia.length; i++) {
+                    mapeoParametros[antiguosSinCoincidencia[i].nombre] = nuevosSinCoincidencia[i].nombre;
                 }
+            }
+
+            // Actualizar nombres en transaccion_parametros en una sola operación atómica (sin cascadas ni duplicación por vendedor)
+            const antiguosArr = Object.keys(mapeoParametros);
+            if (antiguosArr.length > 0) {
+                const nuevosArr = antiguosArr.map(k => mapeoParametros[k]);
+                await query(`
+                    UPDATE transaccion_parametros tp
+                    SET nombre = m.nuevo
+                    FROM UNNEST($1::text[], $2::text[]) AS m(antiguo, nuevo)
+                    WHERE tp.nombre = m.antiguo
+                      AND tp.transaccion_id IN (
+                          SELECT id FROM transacciones
+                          WHERE producto = $3
+                      )`,
+                    [antiguosArr, nuevosArr, id]
+                );
             }
 
             // 3. Eliminar parámetros antiguos del producto principal
@@ -169,23 +188,6 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
                 parametrosVendedor.forEach(param => {
                     mapaParametrosVendedor[param.nombre] = param.cantidad;
                 });
-
-                // Actualizar nombres en transaccion_parametros si hay mapeo de parámetros
-                if (Object.keys(mapeoParametros).length > 0) {
-                    for (const nombreAntiguo in mapeoParametros) {
-                        const nombreNuevo = mapeoParametros[nombreAntiguo];
-                        await query(`
-                            UPDATE transaccion_parametros 
-                            SET nombre = $1 
-                            WHERE nombre = $2 
-                            AND transaccion_id IN (
-                                SELECT id FROM transacciones 
-                                WHERE producto = $3
-                            )`,
-                            [nombreNuevo, nombreAntiguo, id]
-                        );
-                    }
-                }
 
                 // 6.2 Eliminar parámetros antiguos del vendedor
                 await query(
